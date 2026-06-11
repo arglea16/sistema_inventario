@@ -8,3 +8,14 @@ venv/
 # Archivos compilados de Python
 *.pyc
 __pycache__/
+
+# Archivos de medios subidos (imágenes de productos)
+media/*
+!media/.gitkeep
+
+# IDEs
+.vscode/
+.idea/
+
+# Base de datos SQLite (por si Django la genera en algún momento)
+*.sqlite3

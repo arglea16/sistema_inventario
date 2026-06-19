@@ -19,3 +19,6 @@ media/*
 
 # Base de datos SQLite (por si Django la genera en algún momento)
 *.sqlite3
+# Postman
+.postman/
+postman/

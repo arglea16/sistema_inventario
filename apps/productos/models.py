@@ -49,3 +49,22 @@ class Producto(models.Model):
     @property
     def stock_bajo(self):
         return self.stock_actual <= self.stock_minimo
+    
+class HistorialPrecio(models.Model):
+    producto       = models.ForeignKey(
+        Producto,
+        on_delete=models.CASCADE,
+        related_name='historial_precios'
+    )
+    precio_anterior = models.DecimalField(max_digits=14, decimal_places=2)
+    precio_nuevo    = models.DecimalField(max_digits=14, decimal_places=2)
+    cambiado_en     = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name        = 'Historial de Precio'
+        verbose_name_plural = 'Historial de Precios'
+        ordering = ['-cambiado_en']
+        indexes  = [models.Index(fields=['producto', '-cambiado_en'])]
+
+    def __str__(self):
+        return f'{self.producto.nombre}: {self.precio_anterior} → {self.precio_nuevo}'

@@ -1,7 +1,18 @@
 from .base import *
+from decouple import config
 
 DEBUG = False
-CORS_ALLOWED_ORIGINS = [
-    # Agregar el dominio del frontend cuando esté listo
-    # 'https://tu-dominio.com',
-]
+
+ALLOWED_HOSTS = config('ALLOWED_HOSTS', default='').split(',')
+
+# CORS — solo el dominio del frontend en producción
+CORS_ALLOW_ALL_ORIGINS = False
+CORS_ALLOWED_ORIGINS = config('CORS_ALLOWED_ORIGINS', default='').split(',')
+
+# Seguridad
+SECURE_BROWSER_XSS_FILTER  = True
+SECURE_CONTENT_TYPE_NOSNIFF = True
+X_FRAME_OPTIONS = 'DENY'
+
+# Archivos estáticos
+STATIC_ROOT = BASE_DIR / 'staticfiles'

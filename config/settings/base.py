@@ -110,3 +110,15 @@ SIMPLE_JWT = {
     'ACCESS_TOKEN_LIFETIME':  timedelta(hours=8),
     'REFRESH_TOKEN_LIFETIME': timedelta(days=1),
 }
+
+# ── CORS ─────────────────────────────────────────────────────────────────────
+CORS_ALLOWED_ORIGINS = []  # Se llena en development.py y production.py
+
+# ── Swagger / drf-spectacular ─────────────────────────────────────────────────
+SPECTACULAR_SETTINGS = {
+    'TITLE':       'Sistema de Inventario API',
+    'DESCRIPTION': 'API REST para gestión de inventario, stock, facturación y despacho.',
+    'VERSION':     '1.0.0',
+    'SERVE_INCLUDE_SCHEMA': False,
+    'COMPONENT_SPLIT_REQUEST': True,
+}

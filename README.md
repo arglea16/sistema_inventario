@@ -1,304 +1,238 @@
-#  Sistema de Inventario
+# Inventory System — REST API
 
-Backend REST API completo para gestión de inventario, stock, facturación y despacho de mercancía.
+> A complete backend REST API for inventory, stock control, invoicing and goods dispatch, built with Python and Django REST Framework.
 
+🇪🇸 [Leer en español](README.es.md)
 
----
+Built as the final project of a Systems Engineering course.
 
-##  Tabla de Contenidos
+<!-- Add screenshots here, with fictitious data only:
+![Swagger UI](docs/screenshots/swagger.png)
+![Excel report](docs/screenshots/report.png)
+![Postman request](docs/screenshots/postman.png)
+-->
 
-- [Descripción](#descripción)
-- [Funcionalidades](#funcionalidades)
-- [Stack Tecnológico](#stack-tecnológico)
-- [Estructura del Proyecto](#estructura-del-proyecto)
-- [Instalación](#instalación)
-- [Variables de Entorno](#variables-de-entorno)
-- [Migraciones](#migraciones)
-- [Ejecutar el Servidor](#ejecutar-el-servidor)
-- [Endpoints](#endpoints)
-- [Autenticación JWT](#autenticación-jwt)
-- [Reportes Excel](#reportes-excel)
-- [Pruebas con Postman](#pruebas-con-postman)
-- [Roadmap](#roadmap)
+## Table of contents
 
----
+- [What it does](#what-it-does)
+- [Design decisions](#design-decisions)
+- [Tech stack](#tech-stack)
+- [Project structure](#project-structure)
+- [Getting started](#getting-started)
+- [Environment variables](#environment-variables)
+- [API overview](#api-overview)
+- [Authentication](#authentication)
+- [Excel reports](#excel-reports)
+- [Testing the API with Postman](#testing-the-api-with-postman)
+- [Possible next steps](#possible-next-steps)
+- [License](#license)
 
-## Descripción
+## What it does
 
-Sistema de inventario completo desarrollado con Python y Django REST Framework.
-Gestiona el ciclo completo: productos, stock, precios, imágenes, vencimientos,
-proveedores, marcas, locales de despacho y facturación, con exportación de
-reportes en Excel y documentación automática Swagger UI.
+The system covers the full inventory cycle: products, stock, prices, images, expiration dates, suppliers, brands, dispatch locations and invoicing.
 
----
+- Full CRUD for products, suppliers, brands and categories.
+- Stock control through movements (`ENTRADA` / `SALIDA` / `AJUSTE`).
+- Automatic stock update when a movement is registered.
+- Low-stock alerts and alerts for products expiring soon (next 30 days).
+- Price updates with change history.
+- Product image upload (extension validation, 5 MB limit).
+- Invoicing with states (`BORRADOR` → `EMITIDA` → `CANCELADA`).
+- Goods dispatch that automatically deducts stock, and invoice cancellation that restores it.
+- Dispatch locations with CRUD and soft delete.
+- Four exportable Excel reports (`.xlsx`).
+- JWT authentication, filters, search, ordering and pagination (20 items per page).
+- Automatic Swagger UI documentation.
+- CORS configured to integrate with a Flutter frontend.
 
-## Funcionalidades
+## Design decisions
 
--  CRUD completo de Productos, Proveedores, Marcas y Categorías
--  Control de stock con movimientos (ENTRADA / SALIDA / AJUSTE)
--  Signal automático que actualiza stock al registrar un movimiento
--  Alertas de stock bajo (`GET /productos/stock-bajo/`)
--  Alertas de productos próximos a vencer (`GET /productos/proximos-vencer/`)
--  Actualización de precios con historial de cambio
--  Carga de imágenes de productos (validación por extensión, máx 5MB)
--  Módulo de Facturación con estados (BORRADOR → EMITIDA → CANCELADA)
--  Despacho de mercancía con descuento automático de stock
--  Cancelación de facturas con reversión de inventario
--  Locales de Despacho con CRUD y soft delete
--  4 reportes exportables en Excel (.xlsx) con openpyxl
--  Autenticación JWT (access 8h + refresh 1 día)
--  Filtros, búsqueda y ordenamiento en todos los endpoints
--  Paginación automática (20 elementos por página)
--  Documentación automática Swagger UI
--  CORS configurado para integración con frontend Flutter
+- **Stock is updated by a Django signal.** Registering an inventory movement automatically adjusts the product stock, so the movement history and the current stock stay consistent.
+- **Invoices follow an explicit lifecycle.** Dispatching an invoice deducts stock and cancelling it reverses the inventory, so every stock change is tied to a business event.
+- **Price changes keep a history** instead of overwriting the previous value.
+- **Soft delete for dispatch locations,** so records that are referenced elsewhere are not lost.
+- **Split settings (`base`, `development`, `production`)** and secrets loaded from environment variables with `python-decouple`, so nothing sensitive is committed.
+- **JWT authentication** with an 8-hour access token and a 1-day refresh token.
 
----
+## Tech stack
 
-## Stack Tecnológico
+| Layer | Technology |
+|---|---|
+| Language | Python 3.11+ |
+| Framework | Django 4.x, Django REST Framework |
+| Database | PostgreSQL |
+| Authentication | JWT (`djangorestframework-simplejwt`) |
+| Images | Pillow |
+| Excel reports | openpyxl |
+| Filtering | django-filter |
+| API docs | drf-spectacular (Swagger / OpenAPI) |
+| Configuration | python-decouple (`.env`) |
+| CORS | django-cors-headers |
+| Production server | Gunicorn |
+| API testing | Postman |
 
-| Capa            | Tecnología                           |
-|-----------------|--------------------------------------|
-| Lenguaje        | Python 3.11+                         |
-| Framework       | Django 4.x + Django REST Framework   |
-| Base de datos   | PostgreSQL 18                        |
-| Auth            | JWT — djangorestframework-simplejwt  |
-| Imágenes        | Pillow                               |
-| Reportes Excel  | openpyxl                             |
-| Filtros         | django-filter                        |
-| Docs API        | drf-spectacular (Swagger/OpenAPI)    |
-| Config segura   | python-decouple (.env)               |
-| CORS            | django-cors-headers                  |
-| Servidor prod.  | Gunicorn                             |
-| Pruebas API     | Postman Desktop                      |
-
----
-
-## Estructura del Proyecto
+## Project structure
 
 ```
 sistema_inventario/
-  ├─ apps/
-  │   ├─ productos/       # Producto, HistorialPrecio
-  │   ├─ inventario/      # MovimientoInventario + signal stock
-  │   ├─ proveedores/     # Proveedor, Marca, Categoria
-  │   ├─ facturacion/     # Factura, DetalleFactura
-  │   ├─ locales/         # LocalDespacho
-  │   └─ reportes/        # 4 reportes Excel descargables
-  ├─ config/
-  │   ├─ settings/
-  │   │   ├─ base.py          # Configuración base
-  │   │   ├─ development.py   # DEBUG=True, CORS abierto
-  │   │   └─ production.py    # DEBUG=False, seguridad
-  │   ├─ urls.py
-  │   ├─ wsgi.py
-  │   └─ asgi.py
-  ├─ media/               # Imágenes subidas (no versionar)
-  ├─ venv/                # Entorno virtual (no versionar)
-  ├─ manage.py
-  ├─ requirements.txt
-  ├─ .env                 # Variables de entorno (no versionar)
-  ├─ .env.example         # Plantilla de variables
-  └─ .gitignore
+├─ apps/
+│  ├─ productos/       # Product, price history
+│  ├─ inventario/      # Inventory movements + stock signal
+│  ├─ proveedores/     # Supplier, brand, category
+│  ├─ facturacion/     # Invoice, invoice lines
+│  ├─ locales/         # Dispatch locations
+│  └─ reportes/        # 4 downloadable Excel reports
+├─ config/
+│  ├─ settings/
+│  │  ├─ base.py
+│  │  ├─ development.py
+│  │  └─ production.py
+│  ├─ urls.py
+│  ├─ wsgi.py
+│  └─ asgi.py
+├─ manage.py
+├─ requirements.txt
+├─ .env.example
+└─ .gitignore
 ```
 
----
+## Getting started
 
-## Instalación
-
-### 1. Clonar o crear la carpeta del proyecto
+### 1. Clone the repository
 
 ```bash
-mkdir sistema_inventario
+git clone https://github.com/arglea16/sistema_inventario.git
 cd sistema_inventario
 ```
 
-### 2. Crear y activar el entorno virtual
+### 2. Create and activate a virtual environment
 
 ```bash
-# Crear
 python -m venv venv
 
-# Activar — Linux/Mac
+# Linux / macOS
 source venv/bin/activate
 
-# Activar — Windows PowerShell
+# Windows PowerShell
 venv\Scripts\Activate.ps1
 ```
 
-### 3. Instalar dependencias
+### 3. Install dependencies
 
 ```bash
 pip install -r requirements.txt
 ```
 
-### 4. Configurar PostgreSQL
+### 4. Set up PostgreSQL
 
 ```sql
 CREATE DATABASE inventario_db;
-CREATE USER inventario_user WITH PASSWORD 'tu_password';
+CREATE USER inventario_user WITH PASSWORD 'your_password';
 GRANT ALL PRIVILEGES ON DATABASE inventario_db TO inventario_user;
 GRANT ALL ON SCHEMA public TO inventario_user;
 ALTER DATABASE inventario_db OWNER TO inventario_user;
 ```
 
->  PostgreSQL 15+ requiere el `GRANT ALL ON SCHEMA public` explícito.
+> PostgreSQL 15+ requires the explicit `GRANT ALL ON SCHEMA public`.
 
----
+### 5. Configure environment variables
 
-## Variables de Entorno
+Copy `.env.example` to `.env` and fill in the values (see below).
 
-Copia `.env.example` como `.env` y completa los valores:
+### 6. Run migrations and create an admin user
+
+```bash
+python manage.py migrate
+python manage.py createsuperuser
+```
+
+### 7. Start the server
+
+```bash
+# Development
+python manage.py runserver
+
+# Production
+gunicorn config.wsgi:application --bind 0.0.0.0:8000
+```
+
+| URL | Description |
+|---|---|
+| `http://127.0.0.1:8000/admin/` | Django Admin |
+| `http://127.0.0.1:8000/api/schema/swagger/` | Swagger UI |
+
+## Environment variables
 
 ```env
-SECRET_KEY=django-insecure-cambia-esta-clave
+SECRET_KEY=change-this-secret-key
 DEBUG=True
 
 DB_NAME=inventario_db
 DB_USER=inventario_user
-DB_PASSWORD=tu_password_segura
+DB_PASSWORD=your_secure_password
 DB_HOST=localhost
 DB_PORT=5432
 
 ALLOWED_HOSTS=localhost,127.0.0.1
 ```
 
-> **Nunca subir `.env` a Git.** Ya está en el `.gitignore`.
+> Never commit your `.env` file. It is already listed in `.gitignore`.
 
----
+## API overview
 
-## Migraciones
+All routes are under `/api/v1/`. Full interactive documentation is available in Swagger UI.
 
-```bash
-python manage.py makemigrations
-python manage.py migrate
-python manage.py createsuperuser
-```
+| Area | Main endpoints |
+|---|---|
+| Auth | `POST /auth/token/`, `POST /auth/token/refresh/` |
+| Products | `/productos/`, `/productos/{id}/`, `/productos/{id}/subir-imagen/`, `/productos/{id}/actualizar-precio/`, `/productos/stock-bajo/`, `/productos/proximos-vencer/` |
+| Inventory | `/movimientos/` |
+| Suppliers | `/categorias/`, `/proveedores/`, `/marcas/` |
+| Invoicing | `/facturas/`, `/facturas/{id}/despachar/`, `/facturas/{id}/cancelar/`, `/detalles-factura/` |
+| Dispatch locations | `/locales/` |
+| Reports | `/reportes/inventario/`, `/reportes/stock-bajo/`, `/reportes/facturas/`, `/reportes/vencimientos/` |
 
----
+## Authentication
 
-## Ejecutar el Servidor
-
-```bash
-# Desarrollo
-python manage.py runserver
-
-# Producción
-gunicorn config.wsgi:application --bind 0.0.0.0:8000
-```
-
-| URL | Descripción |
-|-----|-------------|
-| `http://127.0.0.1:8000/admin/` | Django Admin |
-| `http://127.0.0.1:8000/api/schema/swagger/` | Swagger UI |
-
----
-
-## Endpoints
-
-### Auth
-| Método | Endpoint | Descripción |
-|--------|----------|-------------|
-| POST | `/api/v1/auth/token/` | Login — access + refresh token |
-| POST | `/api/v1/auth/token/refresh/` | Renovar access token |
-
-### Productos
-| Método | Endpoint | Descripción |
-|--------|----------|-------------|
-| GET/POST | `/api/v1/productos/` | Listar / Crear |
-| GET/PUT/PATCH/DELETE | `/api/v1/productos/{id}/` | Detalle / Editar / Eliminar |
-| POST | `/api/v1/productos/{id}/subir-imagen/` | Subir imagen |
-| GET | `/api/v1/productos/stock-bajo/` | Alertas stock bajo |
-| GET | `/api/v1/productos/proximos-vencer/` | Vencen en 30 días |
-| PATCH | `/api/v1/productos/{id}/actualizar-precio/` | Cambiar precio con historial |
-
-### Inventario
-| Método | Endpoint | Descripción |
-|--------|----------|-------------|
-| GET/POST | `/api/v1/movimientos/` | Listar / Registrar movimiento |
-
-### Proveedores
-| Método | Endpoint | Descripción |
-|--------|----------|-------------|
-| GET/POST | `/api/v1/categorias/` | Listar / Crear categorías |
-| GET/POST | `/api/v1/proveedores/` | Listar / Crear proveedores |
-| GET/POST | `/api/v1/marcas/` | Listar / Crear marcas |
-
-### Facturación
-| Método | Endpoint | Descripción |
-|--------|----------|-------------|
-| GET/POST | `/api/v1/facturas/` | Listar / Crear facturas |
-| GET | `/api/v1/facturas/{id}/` | Detalle con detalles anidados |
-| POST | `/api/v1/facturas/{id}/despachar/` | Despachar — descuenta stock |
-| POST | `/api/v1/facturas/{id}/cancelar/` | Cancelar — revierte stock |
-| GET/POST | `/api/v1/detalles-factura/` | Listar / Agregar líneas |
-
-### Locales
-| Método | Endpoint | Descripción |
-|--------|----------|-------------|
-| GET/POST | `/api/v1/locales/` | Listar / Crear locales |
-
-### Reportes Excel
-| Método | Endpoint | Descripción |
-|--------|----------|-------------|
-| GET | `/api/v1/reportes/inventario/` | Inventario completo multi-hoja |
-| GET | `/api/v1/reportes/stock-bajo/` | Productos bajo el mínimo |
-| GET | `/api/v1/reportes/facturas/` | Facturas (filtros `?desde=` `?hasta=`) |
-| GET | `/api/v1/reportes/vencimientos/` | Próximos a vencer |
-
----
-
-## Autenticación JWT
-
-Todos los endpoints (excepto `/auth/token/`) requieren el token en el header:
+Every endpoint except `/auth/token/` requires the token in the header:
 
 ```
 Authorization: Bearer <access_token>
 ```
 
-- **access_token**: válido 8 horas
-- **refresh_token**: válido 1 día
+- Access token: valid for 8 hours.
+- Refresh token: valid for 1 day.
 
----
+## Excel reports
 
-## Reportes Excel
+Reports are downloaded as `.xlsx` files. The invoice report accepts date filters:
 
-Los reportes se descargan como archivos `.xlsx` directamente desde Postman
-usando **Send and Download**, o desde Flutter con `dio` y `open_file`.
-
-Filtros disponibles en el reporte de facturas:
 ```
 GET /api/v1/reportes/facturas/?desde=2026-01-01&hasta=2026-12-31
 ```
 
----
+## Testing the API with Postman
 
-## Pruebas con Postman
+1. Install Postman Desktop (recommended over the web version for `localhost`).
+2. Create an environment with `base_url = http://127.0.0.1:8000/api/v1`.
+3. In the `POST /auth/token/` request, add this script in the **Tests** tab to store the tokens automatically:
 
-1. Instalar **Postman Desktop** (recomendado sobre la versión web para localhost)
-2. Crear environment `Inventario Dev`:
-   - `base_url` = `http://127.0.0.1:8000/api/v1`
-   - `access_token` = (se llena automáticamente)
-3. En el request `POST /auth/token/` agregar en **Tests**:
 ```javascript
 const json = pm.response.json();
 pm.environment.set('access_token', json.access);
 pm.environment.set('refresh_token', json.refresh);
 ```
-4. En cada request usar `Bearer {{access_token}}` como autorización
 
----
+4. Use `Bearer {{access_token}}` as the authorization in the other requests.
 
-## Roadmap
+## Possible next steps
 
-| Semana | Módulos | Estado |
-|--------|---------|--------|
-| 1 | Entorno, modelos base, auth JWT, CRUD Productos |  Completado |
-| 2 | Stock, movimientos, alertas, imágenes, precios |  Completado |
-| 3 | Facturación, locales, despacho, cancelación |  Completado |
-| 4 | Reportes Excel, CORS, Swagger, producción |  Completado |
+- Automated tests for stock movements, dispatch and cancellation.
+- Docker setup for one-command local installation.
+- Continuous integration to run tests on every push.
+- Frontend client (Flutter).
 
----
+## License
 
-## Licencia
-
-Proyecto de desarrollo privado. Todos los derechos reservados.
+<!-- Choose one and add a LICENSE file. On GitHub: Add file → Create new file → name it LICENSE → "Choose a license template". -->
+Released under the MIT License. See the `LICENSE` file for details.
